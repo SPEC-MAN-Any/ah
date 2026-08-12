@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google Dino + Leaderboard</title>
+  <style>
+    * {
+      padding: 0;
+      margin: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background-color: #f7f7f7;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    .main-wrapper {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .game-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .game-container {
+      width: 600px;
+      height: 200px;
+      border-bottom: 2px solid #535353;
+      position: relative;
+      overflow: hidden;
+      background-color: #fff;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+
+    #dino {
+      width: 40px;
+      height: 40px;
+      background-color: #535353;
+      position: absolute;
+      bottom: 0;
+      left: 50px;
+      border-radius: 4px;
+    }
+
+    #dino::after {
+      content: '';
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 6px;
+      height: 6px;
+      background-color: #fff;
+    }
+
+    .jump {
+      animation: jump 0.5s linear;
+    }
+
+    @keyframes jump {
+      0% { bottom: 0; }
+      50% { bottom: 100px; }
+      100% { bottom: 0; }
+    }
+
+    #cactus {
+      width: 20px;
+      height: 40px;
+      background-color: #228b22;
+      position: absolute;
+      bottom: 0;
+      right: -20px;
+    }
+
+    .block-animate {
+      animation: block 1.5s infinite linear;
+    }
+
+    @keyframes block {
+      0% { right: -20px; }
+      100% { right: 600px; }
+    }
+
+    .controls-panel {
+      margin-top: 15px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .user-input {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      padding: 6px 12px;
+      font-family: inherit;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      outline: none;
+    }
+
+    button {
+      padding: 6px 12px;
+      font-family: inherit;
+      background-color: #535353;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #333;
+    }
+
+    /* Leaderboard Box */
+    .leaderboard-container {
+      width: 250px;
+      background: #fff;
+      padding: 15px;
+      border: 2px solid #535353;
+      border-radius: 6px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+
+    .leaderboard-container h3 {
+      text-align: center;
+      margin-bottom: 10px;
+      border-bottom: 2px solid #535353;
+      padding-bottom: 5px;
+    }
+
+    .leaderboard-list {
+      list-style: none;
+    }
+
+    .leaderboard-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px dashed #ccc;
+      font-size: 14px;
+    }
+
+    .leaderboard-item:last-child {
+      border-bottom: none;
+    }
+
+    .player-name {
+      font-weight: bold;
+      color: #333;
+    }
+
+    .player-score {
+      color: #228b22;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="main-wrapper">
+    <!-- Area Game -->
+    <div class="game-section">
+      <div class="game-container">
+        <div id="dino"></div>
+        <div id="cactus"></div>
+      </div>
+
+      <div class="controls-panel">
+        <div class="user-input">
+          <input type="text" id="username" placeholder="Masukkan Nama..." maxlength="12">
+          <button onclick="saveUser()">Simpan Nama</button>
+        </div>
+        <p>Pemain: <strong id="current-player">Pengunjung</strong></p>
+        <p>Tekan <strong>[SPASI]</strong> atau <strong>[Panah Atas]</strong> untuk melompat</p>
+        <p>Skor Saat Ini: <span id="score" style="font-weight:bold;">0</span></p>
+      </div>
+    </div>
+
+    <!-- Area Leaderboard -->
+    <div class="leaderboard-container">
+      <h3>🏆 TOP 5 SKOR</h3>
+      <ol id="leaderboard" class="leaderboard-list">
+        <!-- Data skor akan diisi oleh JavaScript -->
+      </ol>
+    </div>
+  </div>
+
+  <script>
+    const dino = document.getElementById("dino");
+    const cactus = document.getElementById("cactus");
+    const scoreDisplay = document.getElementById("score");
+    const usernameInput = document.getElementById("username");
+    const currentPlayerDisplay = document.getElementById("current-player");
+    const leaderboardList = document.getElementById("leaderboard");
+
+    let score = 0;
+    let isPlaying = false;
+    let scoreInterval;
+    let currentPlayer = "Pengunjung";
+
+    // Muat data dari localStorage saat halaman dibuka
+    window.onload = () => {
+      const savedUser = localStorage.getItem("dino_active_user");
+      if (savedUser) {
+        currentPlayer = savedUser;
+        currentPlayerDisplay.innerText = currentPlayer;
+        usernameInput.value = currentPlayer;
+      }
+      updateLeaderboardUI();
+    };
+
+    function saveUser() {
+      const name = usernameInput.value.trim();
+      if (name) {
+        currentPlayer = name;
+        currentPlayerDisplay.innerText = currentPlayer;
+        localStorage.setItem("dino_active_user", currentPlayer);
+        alert(`Nama berhasil disimpan sebagai: ${currentPlayer}`);
+      } else {
+        alert("Nama tidak boleh kosong!");
+      }
+    }
+
+    function jump() {
+      if (!isPlaying) {
+        startGame();
+      }
+      
+      if (!dino.classList.contains("jump")) {
+        dino.classList.add("jump");
+        setTimeout(() => {
+          dino.classList.remove("jump");
+        }, 500);
+      }
+    }
+
+    function startGame() {
+      isPlaying = true;
+      score = 0;
+      cactus.classList.add("block-animate");
+      
+      scoreInterval = setInterval(() => {
+        score++;
+        scoreDisplay.innerText = score;
+      }, 100);
+    }
+
+    // Tabrakan & Game Over
+    const checkCollision = setInterval(() => {
+      if (!isPlaying) return;
+
+      const dinoBottom = parseInt(window.getComputedStyle(dino).getPropertyValue("bottom"));
+      const cactusRight = parseInt(window.getComputedStyle(cactus).getPropertyValue("right"));
+
+      if (cactusRight > 510 && cactusRight < 540 && dinoBottom <= 30) {
+        cactus.classList.remove("block-animate");
+        clearInterval(scoreInterval);
+        
+        // Simpan skor ke leaderboard
+        saveScore(currentPlayer, score);
+        
+        alert(`Game Over, ${currentPlayer}!\nSkor Akhir: ${score}\nTekan SPASI untuk main lagi.`);
+        isPlaying = false;
+        scoreDisplay.innerText = "0";
+      }
+    }, 10);
+
+    // Fungsi menyimpan skor ke LocalStorage
+    function saveScore(name, newScore) {
+      let leaderboard = JSON.parse(localStorage.getItem("dino_leaderboard")) || [];
+      
+      // Cek apakah pemain sudah ada
+      const existingPlayerIndex = leaderboard.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+
+      if (existingPlayerIndex !== -1) {
+        // Hanya perbarui jika skor baru lebih tinggi dari skor lama
+        if (newScore > leaderboard[existingPlayerIndex].score) {
+          leaderboard[existingPlayerIndex].score = newScore;
+        }
+      } else {
+        // Tambah pemain baru jika belum ada
+        leaderboard.push({ name: name, score: newScore });
+      }
+
+      // Urutkan dari skor tertinggi ke terendah
+      leaderboard.sort((a, b) => b.score - a.score);
+
+      // Ambil Top 5
+      leaderboard = leaderboard.slice(0, 5);
+
+      // Simpan kembali
+      localStorage.setItem("dino_leaderboard", JSON.stringify(leaderboard));
+
+      // Perbarui tampilan
+      updateLeaderboardUI();
+    }
+
+    // Tampilkan data leaderboard di layar
+    function updateLeaderboardUI() {
+      const leaderboard = JSON.parse(localStorage.getItem("dino_leaderboard")) || [];
+      leaderboardList.innerHTML = "";
+
+      if (leaderboard.length === 0) {
+        leaderboardList.innerHTML = "<li class='leaderboard-item'>Belum ada data</li>";
+        return;
+      }
+
+      leaderboard.forEach((entry, index) => {
+        const li = document.createElement("li");
+        li.className = "leaderboard-item";
+        li.innerHTML = `
+          <span>${index + 1}. <span class="player-name">${entry.name}</span></span>
+          <span class="player-score">${entry.score} pts</span>
+        `;
+        leaderboardList.appendChild(li);
+      });
+    }
+
+    // Event Listener keyboard
+    document.addEventListener("keydown", (event) => {
+      // Jika user sedang mengetik nama di kolom input, jangan jalankan lompatan
+      if (document.activeElement === usernameInput) return;
+
+      if (event.code === "Space" || event.code === "ArrowUp") {
+        event.preventDefault();
+        jump();
+      }
+    });
+  </script>
+
+</body>
+</html>
